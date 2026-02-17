@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Futures Expiry Tracker</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    background: #0a0a0f;
+    color: #e0e0e0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px;
+  }
+  h1 {
+    font-size: 1.1rem;
+    text-transform: uppercase;
+    letter-spacing: 4px;
+    color: #555;
+    margin-bottom: 6px;
+  }
+  .date-now {
+    font-size: 0.85rem;
+    color: #444;
+    margin-bottom: 40px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 24px;
+    max-width: 960px;
+    width: 100%;
+  }
+  .card {
+    background: #111118;
+    border: 1px solid #1e1e2a;
+    border-radius: 12px;
+    padding: 28px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+  .card:hover { border-color: #333; }
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+  }
+  .card.gold::before { background: linear-gradient(90deg, #b8860b, #ffd700); }
+  .card.es::before { background: linear-gradient(90deg, #1a6dd4, #4fc3f7); }
+  .card.nq::before { background: linear-gradient(90deg, #7b1fa2, #ce93d8); }
+
+  .ticker {
+    font-size: 0.75rem;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #666;
+    margin-bottom: 4px;
+  }
+  .name {
+    font-size: 1.4rem;
+    font-weight: 700;
+    margin-bottom: 20px;
+  }
+  .card.gold .name { color: #ffd700; }
+  .card.es .name { color: #4fc3f7; }
+  .card.nq .name { color: #ce93d8; }
+
+  .row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 8px 0;
+    border-bottom: 1px solid #1a1a24;
+  }
+  .row:last-child { border-bottom: none; }
+  .label { font-size: 0.78rem; color: #555; }
+  .value { font-size: 0.95rem; font-weight: 600; color: #ccc; }
+  .value.contract {
+    font-size: 1.05rem;
+    padding: 2px 10px;
+    border-radius: 6px;
+  }
+  .card.gold .value.contract { background: #ffd70015; color: #ffd700; }
+  .card.es .value.contract { background: #4fc3f715; color: #4fc3f7; }
+  .card.nq .value.contract { background: #ce93d815; color: #ce93d8; }
+
+  .countdown {
+    margin-top: 16px;
+    text-align: center;
+    font-size: 0.8rem;
+    color: #444;
+  }
+  .countdown span {
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: #e0e0e0;
+    display: block;
+    margin-top: 2px;
+  }
+  .countdown.soon span { color: #ff6b6b; }
+
+  .footer {
+    margin-top: 20px;
+    font-size: 0.7rem;
+    color: #333;
+    text-align: center;
+    max-width: 600px;
+    line-height: 1.6;
+  }
+  .promos {
+    margin-top: 50px;
+    text-align: center;
+    font-size: 0.85rem;
+    color: #666;
+    letter-spacing: 1px;
+  }
+  .promos > span { display: block; margin-bottom: 14px; }
+  .promo-links {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 24px;
+  }
+  .promo-links a {
+    color: #fff;
+    text-decoration: none;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    text-shadow: 0 0 8px rgba(255,255,255,0.5), 0 0 20px rgba(255,255,255,0.25);
+    transition: text-shadow 0.3s, transform 0.2s;
+    padding: 7px 14px;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 6px;
+    background: rgba(255,255,255,0.04);
+  }
+  .promo-links a:hover {
+    text-shadow: 0 0 15px rgba(255,255,255,0.9), 0 0 35px rgba(255,255,255,0.5), 0 0 60px rgba(255,255,255,0.25);
+    transform: scale(1.04);
+    border-color: rgba(255,255,255,0.25);
+    background: rgba(255,255,255,0.07);
+  }
+  .dot { font-size: 1.2rem; color: #333; }
+</style>
+</head>
+<body>
+
+<h1>Futures Expiry Tracker</h1>
+<div class="date-now" id="currentDate"></div>
+<div class="grid" id="grid"></div>
+<div class="promos">
+  <span>Looking for a funded account?</span>
+  <div class="promo-links">
+    <a href="https://lucidtrading.com/ref/vedictrades/" target="_blank" rel="noopener">Lucid Trading</a>
+    <span class="dot">·</span>
+    <a href="https://tradeify.co/?ref=Vedic" target="_blank" rel="noopener">Tradeify</a>
+  </div>
+</div>
+<div class="footer">
+  Auto-calculated based on CME expiry rules. Gold (GC): 3rd-to-last business day of month before contract month.
+  ES & NQ: 3rd Friday of contract month. Always confirm with your broker.
+</div>
+
+<script>
+const MONTH_CODES = {
+  1:'F',2:'G',3:'H',4:'J',5:'K',6:'M',7:'N',8:'Q',9:'U',10:'V',11:'X',12:'Z'
+};
+const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const FULL_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+const today = new Date();
+today.setHours(0,0,0,0);
+
+document.getElementById('currentDate').textContent =
+  today.toLocaleDateString('en-US', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+
+// ── Helpers ──
+function isWeekend(d) { const day = d.getDay(); return day === 0 || day === 6; }
+
+// Simple US holiday check (NYD, MLK, Presidents, Good Friday approx, Memorial, Juneteenth, July4, Labor, Thanksgiving, Christmas)
+function isHoliday(d) {
+  const m = d.getMonth(), day = d.getDate(), dow = d.getDay();
+  // New Year's Day
+  if (m===0 && day===1) return true;
+  // MLK: 3rd Monday Jan
+  if (m===0 && dow===1 && day>=15 && day<=21) return true;
+  // Presidents: 3rd Monday Feb
+  if (m===1 && dow===1 && day>=15 && day<=21) return true;
+  // Memorial: last Monday May
+  if (m===4 && dow===1 && day>=25) return true;
+  // Juneteenth
+  if (m===5 && day===19) return true;
+  // July 4
+  if (m===6 && day===4) return true;
+  // Labor: 1st Monday Sep
+  if (m===8 && dow===1 && day<=7) return true;
+  // Thanksgiving: 4th Thursday Nov
+  if (m===10 && dow===4 && day>=22 && day<=28) return true;
+  // Christmas
+  if (m===11 && day===25) return true;
+  return false;
+}
+
+function isBusinessDay(d) { return !isWeekend(d) && !isHoliday(d); }
+
+function addDays(d, n) { const r = new Date(d); r.setDate(r.getDate()+n); return r; }
+
+function daysUntil(target) {
+  const diff = target.getTime() - today.getTime();
+  return Math.ceil(diff / (1000*60*60*24));
+}
+
+// ── Gold (GC) ──
+// Active months: Feb(G), Apr(J), Jun(M), Aug(Q), Oct(V), Dec(Z)
+// Expiry: 3rd-to-last business day of the month BEFORE the contract month
+const GC_MONTHS = [2,4,6,8,10,12];
+
+function gcExpiry(contractMonth, contractYear) {
+  // Month before the contract month
+  let expiryMonth = contractMonth - 2; // 0-indexed month before
+  let expiryYear = contractYear;
+  if (expiryMonth < 0) { expiryMonth = 11; expiryYear--; }
+
+  // Last day of that month
+  const lastDay = new Date(expiryYear, expiryMonth + 1, 0);
+  let bizCount = 0;
+  let d = new Date(lastDay);
+  while (bizCount < 3) {
+    if (isBusinessDay(d)) bizCount++;
+    if (bizCount < 3) d = addDays(d, -1);
+  }
+  return d;
+}
+
+function getCurrentGC() {
+  let year = today.getFullYear();
+  for (let tries = 0; tries < 3; tries++) {
+    for (const cm of GC_MONTHS) {
+      const exp = gcExpiry(cm, year);
+      if (exp >= today) {
+        return { contractMonth: cm, contractYear: year, expiry: exp };
+      }
+    }
+    year++;
+  }
+}
+
+// ── ES / NQ (Quarterly: H, M, U, Z) ──
+// Expiry: 3rd Friday of contract month
+const EQ_MONTHS = [3,6,9,12];
+
+function thirdFriday(month, year) {
+  // month is 1-indexed
+  const first = new Date(year, month - 1, 1);
+  let firstFriday = 1 + ((5 - first.getDay() + 7) % 7);
+  return new Date(year, month - 1, firstFriday + 14);
+}
+
+function getCurrentEQ() {
+  let year = today.getFullYear();
+  for (let tries = 0; tries < 3; tries++) {
+    for (const cm of EQ_MONTHS) {
+      const exp = thirdFriday(cm, year);
+      if (exp >= today) {
+        return { contractMonth: cm, contractYear: year, expiry: exp };
+      }
+    }
+    year++;
+  }
+}
+
+// ── Next contract ──
+function getNextGC(current) {
+  const idx = GC_MONTHS.indexOf(current.contractMonth);
+  let nextMonth, nextYear;
+  if (idx < GC_MONTHS.length - 1) {
+    nextMonth = GC_MONTHS[idx+1]; nextYear = current.contractYear;
+  } else {
+    nextMonth = GC_MONTHS[0]; nextYear = current.contractYear + 1;
+  }
+  return { contractMonth: nextMonth, contractYear: nextYear, expiry: gcExpiry(nextMonth, nextYear) };
+}
+
+function getNextEQ(current) {
+  const idx = EQ_MONTHS.indexOf(current.contractMonth);
+  let nextMonth, nextYear;
+  if (idx < EQ_MONTHS.length - 1) {
+    nextMonth = EQ_MONTHS[idx+1]; nextYear = current.contractYear;
+  } else {
+    nextMonth = EQ_MONTHS[0]; nextYear = current.contractYear + 1;
+  }
+  return { contractMonth: nextMonth, contractYear: nextYear, expiry: thirdFriday(nextMonth, nextYear) };
+}
+
+// ── Render ──
+function formatContract(ticker, cm, cy) {
+  return `${ticker}${MONTH_CODES[cm]}${String(cy).slice(-2)}`;
+}
+
+function formatExpiry(d) {
+  return `${FULL_MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+
+function renderCard(cfg) {
+  const days = daysUntil(cfg.expiry);
+  const soon = days <= 7;
+  const card = document.createElement('div');
+  card.className = `card ${cfg.css}`;
+  card.innerHTML = `
+    <div class="ticker">${cfg.exchange}</div>
+    <div class="name">${cfg.label}</div>
+    <div class="row">
+      <span class="label">Front Month</span>
+      <span class="value contract">${cfg.contract}</span>
+    </div>
+    <div class="row">
+      <span class="label">Contract</span>
+      <span class="value">${MONTH_NAMES[cfg.cm-1]} ${cfg.cy}</span>
+    </div>
+    <div class="row">
+      <span class="label">Expiry</span>
+      <span class="value">${formatExpiry(cfg.expiry)}</span>
+    </div>
+    <div class="row">
+      <span class="label">Next Up</span>
+      <span class="value">${cfg.nextContract}</span>
+    </div>
+    <div class="countdown ${soon ? 'soon' : ''}">
+      days until expiry
+      <span>${days}${soon ? ' ⚠' : ''}</span>
+    </div>
+  `;
+  return card;
+}
+
+const grid = document.getElementById('grid');
+
+// Gold
+const gc = getCurrentGC();
+const gcNext = getNextGC(gc);
+grid.appendChild(renderCard({
+  css:'gold', exchange:'CME · COMEX', label:'Gold (GC)',
+  contract: formatContract('GC', gc.contractMonth, gc.contractYear),
+  cm: gc.contractMonth, cy: gc.contractYear,
+  expiry: gc.expiry,
+  nextContract: formatContract('GC', gcNext.contractMonth, gcNext.contractYear)
+}));
+
+// ES
+const es = getCurrentEQ();
+const esNext = getNextEQ(es);
+grid.appendChild(renderCard({
+  css:'es', exchange:'CME · Globex', label:'E-mini S&P 500 (ES)',
+  contract: formatContract('ES', es.contractMonth, es.contractYear),
+  cm: es.contractMonth, cy: es.contractYear,
+  expiry: es.expiry,
+  nextContract: formatContract('ES', esNext.contractMonth, esNext.contractYear)
+}));
+
+// NQ
+const nq = getCurrentEQ();
+const nqNext = getNextEQ(nq);
+grid.appendChild(renderCard({
+  css:'nq', exchange:'CME · Globex', label:'E-mini Nasdaq 100 (NQ)',
+  contract: formatContract('NQ', nq.contractMonth, nq.contractYear),
+  cm: nq.contractMonth, cy: nq.contractYear,
+  expiry: nq.expiry,
+  nextContract: formatContract('NQ', nqNext.contractMonth, nqNext.contractYear)
+}));
+</script>
+</body>
+</html>
